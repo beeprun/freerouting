@@ -393,6 +393,7 @@ public class HeadlessBoardManager implements BoardManager {
     applyHoleClearanceOverride();
     applyHoleToHole();
     applyExactCopperOverride();
+    applyViaToSmdPadMinGap();
     applyViaInPadAutoDetection();
     applyPlaneNetsOverride();
     applyPlaneAsObstacleOverride();
@@ -428,6 +429,25 @@ public class HeadlessBoardManager implements BoardManager {
     this.board.rules.setExactCopper(this.routingJob.routerSettings.exactCopper);
   }
 
+  private void applyViaToSmdPadMinGap() {
+    if (this.board == null
+        || this.board.rules == null
+        || this.routingJob == null
+        || this.routingJob.routerSettings == null
+        || this.routingJob.routerSettings.autorouter == null
+        || this.routingJob.routerSettings.autorouter.viaToSmdPadMinGap == null) {
+      return;
+    }
+    double mil = this.routingJob.routerSettings.autorouter.viaToSmdPadMinGap;
+    if (mil < 0 || !Double.isFinite(mil)) {
+      FRLogger.warn(
+          "Ignoring router.autorouter.via_to_smd_pad_min_gap because it is invalid: " + mil);
+      return;
+    }
+    this.board.rules.setViaToSmdPadMinGap(
+        (int) Math.floor(this.board.communication.physicalToBoard(mil, Unit.MIL) + 0.5));
+  }
+
   private void applyViaInPadAutoDetection() {
     if (this.board == null || this.routingJob == null || this.routingJob.routerSettings == null) {
       return;
@@ -437,7 +457,16 @@ public class HeadlessBoardManager implements BoardManager {
     }
     Boolean viaInPad = this.routingJob.routerSettings.autorouter.viaInPad;
     Boolean viaTouchingPad = this.routingJob.routerSettings.autorouter.viaTouchingPad;
-    if (viaInPad == null || viaTouchingPad == null) {
+    boolean smdGapEnforced =
+        this.board.rules != null && this.board.rules.getViaToSmdPadMinGap() > 0;
+    if (smdGapEnforced) {
+      if (viaInPad == null) {
+        this.routingJob.routerSettings.autorouter.viaInPad = false;
+      }
+      if (viaTouchingPad == null) {
+        this.routingJob.routerSettings.autorouter.viaTouchingPad = false;
+      }
+    } else if (viaInPad == null || viaTouchingPad == null) {
       boolean inPadDetected = false;
       boolean touchingDetected = false;
       for (app.freerouting.board.model.items.Via via : this.board.getVias()) {
@@ -1375,6 +1404,7 @@ public class HeadlessBoardManager implements BoardManager {
       applyHoleClearanceOverride();
       applyHoleToHole();
       applyExactCopperOverride();
+      applyViaToSmdPadMinGap();
       applyViaInPadAutoDetection();
       applyPlaneNetsOverride();
       applyPlaneAsObstacleOverride();

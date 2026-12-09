@@ -1,0 +1,99 @@
+name: 'Build Custom Freerouting CLI (Windows x64)'
+
+on:
+  push:
+    branches:
+      - 'phase2-m1-m2'
+      - 'custom-*'
+  workflow_dispatch:
+    inputs:
+      run_pgo:
+        description: 'Run 2-pass PGO native-image build (slower, release-grade speed)'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows-x64-cli:
+    name: 'Test & Build Native CLI (windows-x64)'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Oracle GraalVM JDK 25
+        uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: 'graalvm'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          native-image-job-reports: 'true'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          build-scan-publish: false
+
+      - name: Run formatting, Checkstyle, and unit tests
+        shell: bash
+        run: ./gradlew spotlessCheck checkstyleMain test --no-daemon
+
+      - name: Build PGO-Instrumented Native Binary (optional)
+        if: ${{ inputs.run_pgo == true }}
+        shell: bash
+        run: |
+          ./gradlew nativeCompile --pgo-instrument --no-daemon
+          ./build/native/nativeCompile/freerouting-cli-instrumented.exe \
+            -de fixtures/Issue508-DAC2020_bm01.dsn \
+            -do build/train_pgo.ses \
+            -mp 1
+          mkdir -p src/pgo-profiles/main
+          cp default.iprof src/pgo-profiles/main/default.iprof
+
+      - name: Build Native CLI Binary
+        shell: bash
+        run: ./gradlew nativeCompile --no-daemon
+
+      - name: Smoke Test - Help & Custom Phase 2 Flags
+        shell: bash
+        run: |
+          set -euo pipefail
+          CLI="./build/native/nativeCompile/freerouting-cli.exe"
+          "$CLI" --help
+          "$CLI" \
+            -de fixtures/Issue957-smoke-ldo-led.dsn \
+            -do build/smoke_phase2.ses \
+            --router.autorouter.max_passes=1 \
+            --router.optimizer.enabled=false \
+            --router.autorouter.via_to_smd_pad_min_gap=10 \
+            --router.scoring.layer_trace_costs=1.0,2.5 \
+            > build/smoke_phase2.log 2>&1
+          cat build/smoke_phase2.log
+          test -s build/smoke_phase2.ses
+          if grep -E "Failed to apply CLI router setting|No field found|Unknown" build/smoke_phase2.log; then
+            echo "ERROR: Custom Phase 2 CLI flags produced reflection or unknown-flag warnings!"
+            exit 1
+          fi
+
+      - name: Compute SHA256 Checksum
+        shell: bash
+        run: |
+          cd build/native/nativeCompile
+          sha256sum freerouting-cli.exe > checksums.txt
+          cat checksums.txt
+
+      - name: Upload Windows x64 CLI Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: freerouting-cli-windows-x64
+          path: |
+            build/native/nativeCompile/freerouting-cli.exe
+            build/native/nativeCompile/checksums.txt
+          retention-days: 30

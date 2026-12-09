@@ -1147,6 +1147,15 @@
         },
         {
           "name": "saveIntermediateStages"
+        },
+        {
+          "name": "viaInPad"
+        },
+        {
+          "name": "viaToSmdPadMinGap"
+        },
+        {
+          "name": "viaTouchingPad"
         }
       ],
       "methods": [
@@ -1859,6 +1868,9 @@
         },
         {
           "name": "defaultUndesiredDirectionTraceCost"
+        },
+        {
+          "name": "layerTraceCosts"
         },
         {
           "name": "planeViaCosts"

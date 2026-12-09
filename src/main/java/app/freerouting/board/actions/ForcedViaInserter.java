@@ -214,6 +214,9 @@ public final class ForcedViaInserter {
     if (!app.freerouting.rules.HoleSpacing.clear(board, viaPadstack, location)) {
       return false;
     }
+    if (!clearOfSmdPads(board, viaPadstack, location)) {
+      return false;
+    }
     Shape holeShape = holeCheckShape(viaPadstack, location, board);
     for (int i = viaPadstack.fromLayer(); i <= viaPadstack.toLayer(); i++) {
       Shape currentPadShape = viaPadstack.getShape(i);
@@ -372,6 +375,9 @@ public final class ForcedViaInserter {
     if (!app.freerouting.rules.HoleSpacing.clear(board, viaPadstack, location)) {
       return false;
     }
+    if (!clearOfSmdPads(board, viaPadstack, location)) {
+      return false;
+    }
     Shape holeShape = holeCheckShape(viaPadstack, location, board);
     for (int i = viaPadstack.fromLayer(); i <= viaPadstack.toLayer(); i++) {
       Shape currentPadShape = viaPadstack.getShape(i);
@@ -503,6 +509,43 @@ public final class ForcedViaInserter {
       }
     }
     return false;
+  }
+
+  /**
+   * Whether a via of {@code viaPadstack} at {@code location} keeps the board's configured minimum
+   * edge-to-edge gap from every SMD pad (excluding through-hole pads and thermal/exposed pads where
+   * {@link Pin#viaMayAttach()} is true).
+   */
+  public static boolean clearOfSmdPads(RoutingBoard board, Padstack viaPadstack, Point location) {
+    if (board == null
+        || board.rules == null
+        || viaPadstack == null
+        || !(location instanceof IntPoint center)) {
+      return true;
+    }
+    int minGap = board.rules.getViaToSmdPadMinGap();
+    if (minGap <= 0) {
+      return true;
+    }
+    for (int layer = viaPadstack.fromLayer(); layer <= viaPadstack.toLayer(); layer++) {
+      ConvexShape viaShape = viaPadstack.getShape(layer);
+      double viaRadius =
+          viaShape != null ? 0.5 * viaShape.maxWidth() : viaPadstack.getDrillRadius();
+      if (viaRadius <= 0) {
+        continue;
+      }
+      int checkRadius = (int) Math.ceil(viaRadius + minGap);
+      Circle checkCircle = new Circle(center, checkRadius);
+      for (SearchTreeObject found : board.overlappingObjects(checkCircle, layer)) {
+        if (found instanceof Pin pin && pin.drillAllowed() && !pin.viaMayAttach()) {
+          Shape pad = pin.getShapeOnLayer(layer);
+          if (pad != null && pad.intersects(checkCircle)) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
   }
 
   /** Prepares new pad geometry for the same tree used by ForcedPadRouter and DrillItemMover. */

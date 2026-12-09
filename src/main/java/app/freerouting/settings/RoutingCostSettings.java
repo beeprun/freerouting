@@ -30,6 +30,14 @@ public class RoutingCostSettings implements Serializable, Cloneable {
   @SerializedName("default_undesired_direction_trace_cost")
   public Double defaultUndesiredDirectionTraceCost;
 
+  /**
+   * Optional per-layer trace cost multipliers (e.g. {@code 1.0,2.5} to preserve the bottom layer on
+   * a 2-layer board). Applied to both preferred- and undesired-direction trace costs during board
+   * initialization.
+   */
+  @SerializedName("layer_trace_costs")
+  public double[] layerTraceCosts;
+
   // The cost of a via on a regular (non-plane) net.
   @SerializedName(
       value = "via_costs",
@@ -77,6 +85,9 @@ public class RoutingCostSettings implements Serializable, Cloneable {
       }
       if (this.undesiredDirectionTraceCost != null) {
         result.undesiredDirectionTraceCost = this.undesiredDirectionTraceCost.clone();
+      }
+      if (this.layerTraceCosts != null) {
+        result.layerTraceCosts = this.layerTraceCosts.clone();
       }
       return result;
     } catch (CloneNotSupportedException e) {

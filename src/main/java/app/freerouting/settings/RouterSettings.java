@@ -540,6 +540,19 @@ public class RouterSettings implements Serializable, Cloneable {
           scoring.undesiredDirectionTraceCost[layerCount - 1] += outerAddCosts;
         }
       }
+      if (scoring.layerTraceCosts != null) {
+        int limit = Math.min(layerCount, scoring.layerTraceCosts.length);
+        for (int i = 0; i < limit; i++) {
+          double multiplier = scoring.layerTraceCosts[i];
+          if (Double.isFinite(multiplier) && multiplier > 0.0) {
+            double clamped = Math.max(0.1, multiplier);
+            scoring.preferredDirectionTraceCost[i] =
+                Math.max(0.1, scoring.preferredDirectionTraceCost[i] * clamped);
+            scoring.undesiredDirectionTraceCost[i] =
+                Math.max(0.1, scoring.undesiredDirectionTraceCost[i] * clamped);
+          }
+        }
+      }
       boardSpecificTraceCostsApplied = true;
     }
 
@@ -1418,6 +1431,22 @@ public class RouterSettings implements Serializable, Cloneable {
           FRLogger.warn(warning);
           this.validationWarnings.add(warning);
           layer.undesiredDirectionTraceCost = 0.1;
+        }
+      }
+    }
+
+    if (this.scoring != null && this.scoring.layerTraceCosts != null) {
+      for (int i = 0; i < this.scoring.layerTraceCosts.length; i++) {
+        double multiplier = this.scoring.layerTraceCosts[i];
+        if (!Double.isFinite(multiplier) || multiplier <= 0.0) {
+          String warning =
+              "Layer "
+                  + i
+                  + " layerTraceCosts "
+                  + multiplier
+                  + " must be finite and positive; ignoring entry";
+          FRLogger.warn(warning);
+          this.validationWarnings.add(warning);
         }
       }
     }

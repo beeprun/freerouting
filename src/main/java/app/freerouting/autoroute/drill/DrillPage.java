@@ -9,17 +9,21 @@ import app.freerouting.board.facade.RoutingBoard;
 import app.freerouting.board.model.items.Item;
 import app.freerouting.board.model.items.Pin;
 import app.freerouting.board.searchtree.ShapeSearchTree;
+import app.freerouting.core.library.Padstack;
 import app.freerouting.datastructures.ShapeTree.TreeEntry;
 import app.freerouting.geometry.planar.ConvexShape;
 import app.freerouting.geometry.planar.IntBox;
 import app.freerouting.geometry.planar.Point;
 import app.freerouting.geometry.planar.PolylineArea;
+import app.freerouting.geometry.planar.Shape;
 import app.freerouting.geometry.planar.TileShape;
 import app.freerouting.rules.Net;
 import app.freerouting.rules.ViaRule;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
+import java.util.Set;
 
 public class DrillPage implements ExpandableObject {
 
@@ -37,6 +41,7 @@ public class DrillPage implements ExpandableObject {
 
   private boolean attachSmdCached;
   private boolean centreOfGravityCandidateCached;
+  private int smdGapCached;
 
   /** Creates a new instance of DrillPage. */
   public DrillPage(IntBox shape, RoutingBoard board) {
@@ -113,13 +118,16 @@ public class DrillPage implements ExpandableObject {
    */
   public Collection<ExpansionDrill> getDrills(
       AutorouteEngine autorouteEngine, boolean attachSmd, boolean centreOfGravityCandidate) {
+    int smdGap = this.board.rules != null ? this.board.rules.getViaToSmdPadMinGap() : 0;
     if (this.drills == null
         || autorouteEngine.getNetNumber() != this.netNumber
         || this.attachSmdCached != attachSmd
-        || this.centreOfGravityCandidateCached != centreOfGravityCandidate) {
+        || this.centreOfGravityCandidateCached != centreOfGravityCandidate
+        || this.smdGapCached != smdGap) {
       this.netNumber = autorouteEngine.getNetNumber();
       this.attachSmdCached = attachSmd;
       this.centreOfGravityCandidateCached = centreOfGravityCandidate;
+      this.smdGapCached = smdGap;
       this.drills = new LinkedList<>();
       ShapeSearchTree searchTree = autorouteEngine.autorouteSearchTree;
       Collection<TreeEntry> overlaps = new LinkedList<>();
@@ -145,7 +153,8 @@ public class DrillPage implements ExpandableObject {
           continue;
         }
         if (currentItem instanceof Pin pin) {
-          if (attachSmd
+          if (smdGap <= 0
+              && attachSmd
               && pin.drillAllowed()
               && pin.containsNet(this.netNumber)
               && !pin.isPlaneEscapeObstacle()) {
@@ -164,6 +173,9 @@ public class DrillPage implements ExpandableObject {
         }
         prevObstacleShape = currentObstacleShape;
       }
+      if (smdGap > 0) {
+        addSmdPadGapCutouts(searchTree, net, smdGap, cutoutShapes);
+      }
       TileShape[] holes = new TileShape[cutoutShapes.size()];
       Iterator<TileShape> it = cutoutShapes.iterator();
       for (int i = 0; i < holes.length; i++) {
@@ -181,7 +193,7 @@ public class DrillPage implements ExpandableObject {
       for (int i = 0; i < drillShapes.length; i++) {
         TileShape currentDrillShape = drillShapes[i];
         Point pinCenter = null;
-        if (attachSmd) {
+        if (attachSmd && smdGap <= 0) {
           pinCenter =
               calcPinCenterInDrill(currentDrillShape, drillFirstLayer, autorouteEngine.board);
           if (pinCenter == null) {
@@ -214,6 +226,78 @@ public class DrillPage implements ExpandableObject {
       }
     }
     return this.drills;
+  }
+
+  private double minViaRadiusForNet(Net net, int layer) {
+    double minRadius = Double.POSITIVE_INFINITY;
+    if (net != null && net.getNetClass() != null) {
+      ViaRule viaRule = net.getNetClass().getViaRule();
+      if (viaRule != null) {
+        for (int i = 0; i < viaRule.viaCount(); i++) {
+          ConvexShape viaShape = viaRule.getVia(i).getPadstack().getShape(layer);
+          if (viaShape != null) {
+            double radius = 0.5 * viaShape.maxWidth();
+            if (radius > 0 && radius < minRadius) {
+              minRadius = radius;
+            }
+          }
+        }
+      }
+    }
+    if (Double.isFinite(minRadius)) {
+      return minRadius;
+    }
+    return 0.5 * this.board.rules.getDefaultViaDiameter();
+  }
+
+  private void addSmdPadGapCutouts(
+      ShapeSearchTree searchTree, Net net, int smdGap, Collection<TileShape> cutoutShapes) {
+    double maxViaRadius = 0.5 * this.board.rules.getDefaultViaDiameter();
+    if (net != null && net.getNetClass() != null && net.getNetClass().getViaRule() != null) {
+      ViaRule viaRule = net.getNetClass().getViaRule();
+      for (int i = 0; i < viaRule.viaCount(); i++) {
+        Padstack padstack = viaRule.getVia(i).getPadstack();
+        for (int layer = padstack.fromLayer(); layer <= padstack.toLayer(); layer++) {
+          ConvexShape viaShape = padstack.getShape(layer);
+          if (viaShape != null) {
+            maxViaRadius = Math.max(maxViaRadius, 0.5 * viaShape.maxWidth());
+          }
+        }
+      }
+    }
+    int searchMargin = (int) Math.ceil(maxViaRadius + smdGap);
+    if (searchMargin <= 0) {
+      return;
+    }
+    Collection<TreeEntry> smdOverlaps = new LinkedList<>();
+    searchTree.overlappingTreeEntries(this.shape.offset(searchMargin), -1, smdOverlaps);
+    Set<Pin> seenPins = new HashSet<>();
+    for (TreeEntry entry : smdOverlaps) {
+      if (!(entry.object instanceof Pin pin)
+          || !pin.drillAllowed()
+          || pin.viaMayAttach()
+          || !seenPins.add(pin)) {
+        continue;
+      }
+      int padLayer = pin.firstLayer();
+      Shape rawPad = pin.getShapeOnLayer(padLayer);
+      if (rawPad == null) {
+        continue;
+      }
+      int inflate = (int) Math.ceil(minViaRadiusForNet(net, padLayer) + smdGap);
+      if (inflate <= 0) {
+        continue;
+      }
+      TileShape padTile = rawPad instanceof TileShape ts ? ts : rawPad.boundingOctagon();
+      TileShape enlargedPad =
+          padTile instanceof IntBox box
+              ? box.offset(inflate)
+              : (TileShape) padTile.enlarge(inflate);
+      TileShape cutout = enlargedPad.intersection(this.shape);
+      if (cutout.dimension() == 2) {
+        cutoutShapes.add(cutout);
+      }
+    }
   }
 
   @Override

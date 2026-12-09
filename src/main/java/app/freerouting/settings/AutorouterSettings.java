@@ -166,6 +166,14 @@ public class AutorouterSettings implements Serializable, Cloneable {
   public Boolean viaTouchingPad;
 
   /**
+   * Minimum edge-to-edge gap (in mils) that autorouted vias must keep from SMD pads (of any net),
+   * excluding thermal/exposed pads. {@code null} or {@code <= 0} disables the constraint.
+   */
+  @SerializedName("via_to_smd_pad_min_gap")
+  @Schema(description = "Minimum edge-to-edge gap in mils from autorouted vias to SMD pads")
+  public Double viaToSmdPadMinGap;
+
+  /**
    * Erik Gavriluk (freerouting.net): enables centre-of-gravity candidate for pieces with SMD pads.
    */
   @SerializedName("via_centre_of_gravity")

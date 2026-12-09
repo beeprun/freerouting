@@ -411,6 +411,10 @@ final class MazeExpansionEngine {
           search.autorouteEngine.board, viaPadstack, drill.location)) {
         continue;
       }
+      if (!ForcedViaInserter.clearOfSmdPads(
+          search.autorouteEngine.board, viaPadstack, drill.location)) {
+        continue;
+      }
       if (!ctrl.viaHoleAllowed(search.autorouteEngine.board, viaInfo, drill.location, netNumbers)) {
         continue;
       }

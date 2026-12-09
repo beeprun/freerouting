@@ -76,6 +76,11 @@ public final class DrillItemMover {
               effectiveIgnoreItems)) {
         return false;
       }
+      if (via.getPadstack() != null
+          && !ForcedViaInserter.clearOfSmdPads(
+              board, via.getPadstack(), via.getCenter().translateBy(vector))) {
+        return false;
+      }
     }
     ShapeSearchTree searchTree = board.searchTreeManager.getDefaultTree();
     for (int currentLayer = drillItem.firstLayer();
@@ -151,6 +156,11 @@ public final class DrillItemMover {
       if (via.getPadstack() != null
           && !app.freerouting.rules.HoleSpacing.clear(
               board, via.getPadstack(), via.getCenter().translateBy(vector), via)) {
+        return false;
+      }
+      if (via.getPadstack() != null
+          && !ForcedViaInserter.clearOfSmdPads(
+              board, via.getPadstack(), via.getCenter().translateBy(vector))) {
         return false;
       }
     }

@@ -51,6 +51,7 @@ public class BoardRules implements Serializable {
   private boolean useSlowAutorouteAlgorithm;
   private int holeClearance;
   private int minHoleToHole;
+  private int viaToSmdPadMinGap;
   private Boolean exactCopper = true;
   private boolean viaInPad;
   private boolean viaTouchingPad;
@@ -270,6 +271,19 @@ public class BoardRules implements Serializable {
   /** Sets the hole-to-hole minimum ({@link #getMinHoleToHole()}). */
   public void setMinHoleToHole(int value) {
     this.minHoleToHole = Math.max(0, value);
+  }
+
+  /**
+   * Minimum edge-to-edge gap (in board units) that autorouted vias must keep from SMD pads ({@code
+   * router.autorouter.via_to_smd_pad_min_gap}). 0 disables the constraint.
+   */
+  public int getViaToSmdPadMinGap() {
+    return viaToSmdPadMinGap;
+  }
+
+  /** Sets the minimum autorouted via-to-SMD-pad edge gap ({@link #getViaToSmdPadMinGap()}). */
+  public void setViaToSmdPadMinGap(int value) {
+    this.viaToSmdPadMinGap = Math.max(0, value);
   }
 
   /**
